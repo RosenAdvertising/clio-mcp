@@ -24,38 +24,38 @@ Clio MCP server is a [Model Context Protocol](https://modelcontextprotocol.io) s
 
 The server registers 30 tools.
 
-| Tool | What it does |
-| --- | --- |
-| `who_am_i` | Returns the signed-in Clio user (name, email and ID). |
-| `list_practice_areas` | Lists practice areas, up to 5 API pages. |
-| `list_users` | Lists firm users, for ID lookup. |
-| `list_matters` | Lists matters by status (open, pending or closed), optional text query and sort order. |
-| `get_matter` | Returns full matter detail including relationships, custom fields and billing method. |
-| `create_matter` | Creates a matter for a client; the practice area is matched by partial name. |
-| `update_matter` | Updates a matter's description, status or close date. |
-| `list_contacts` | Searches contacts by type (Person or Company) and sort order. |
-| `get_contact` | Returns full contact detail including addresses and phone numbers. |
-| `create_contact` | Creates a person or a company contact. |
-| `list_tasks` | Lists tasks by status (pending or complete), matter and sort order. |
-| `create_task` | Creates a task with a priority (Low, Normal or High) and a due date. |
-| `update_task` | Updates a task; supply only the fields to change. |
-| `complete_task` | Marks a task complete. |
-| `list_calendar_entries` | Lists calendar entries in a date range. |
-| `create_calendar_entry` | Creates a calendar entry; the calendar owner is resolved from the account when not given. |
-| `list_activities` | Lists time entries and expenses, filtered by type, dates and sort order. |
-| `create_time_entry` | Logs billable time from decimal hours and an hourly rate. |
-| `create_expense_entry` | Logs an expense (disbursement) in dollars. |
-| `list_bills` | Lists invoices by status, overdue flag and dates. |
-| `list_documents` | Lists documents, filtered by matter or file name. |
-| `upload_document` | Uploads a file from the documents directory to Clio. |
-| `download_document` | Downloads a document into the documents directory. |
-| `list_notes` | Lists notes on a matter. |
-| `create_note` | Creates a note on a matter or on a contact. |
-| `list_communications` | Lists logged communications, filtered by received date. |
-| `list_timers` | Returns the current user's running timer, if one exists. |
-| `start_timer` | Starts a billable timer on a matter. |
-| `stop_timer` | Stops the running timer. |
-| `create_bill` | Returns a `not_supported` status with instructions, because Clio API v4 does not support bill creation. Generate bills in the Clio web interface. |
+| Tool                    | What it does                                                                                                                                      |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `who_am_i`              | Returns the signed-in Clio user (name, email and ID).                                                                                             |
+| `list_practice_areas`   | Lists practice areas, up to 5 API pages.                                                                                                          |
+| `list_users`            | Lists firm users, for ID lookup.                                                                                                                  |
+| `list_matters`          | Lists matters by status (open, pending or closed), optional text query and sort order.                                                            |
+| `get_matter`            | Returns full matter detail including relationships, custom fields and billing method.                                                             |
+| `create_matter`         | Creates a matter for a client; the practice area is matched by partial name.                                                                      |
+| `update_matter`         | Updates a matter's description, status or close date.                                                                                             |
+| `list_contacts`         | Searches contacts by type (Person or Company) and sort order.                                                                                     |
+| `get_contact`           | Returns full contact detail including addresses and phone numbers.                                                                                |
+| `create_contact`        | Creates a person or a company contact.                                                                                                            |
+| `list_tasks`            | Lists tasks by status (pending or complete), matter and sort order.                                                                               |
+| `create_task`           | Creates a task with a priority (Low, Normal or High) and a due date.                                                                              |
+| `update_task`           | Updates a task; supply only the fields to change.                                                                                                 |
+| `complete_task`         | Marks a task complete.                                                                                                                            |
+| `list_calendar_entries` | Lists calendar entries in a date range.                                                                                                           |
+| `create_calendar_entry` | Creates a calendar entry; the calendar owner is resolved from the account when not given.                                                         |
+| `list_activities`       | Lists time entries and expenses, filtered by type, dates and sort order.                                                                          |
+| `create_time_entry`     | Logs billable time from decimal hours and an hourly rate.                                                                                         |
+| `create_expense_entry`  | Logs an expense (disbursement) in dollars.                                                                                                        |
+| `list_bills`            | Lists invoices by status, overdue flag and dates.                                                                                                 |
+| `list_documents`        | Lists documents, filtered by matter or file name.                                                                                                 |
+| `upload_document`       | Uploads a file from the documents directory to Clio.                                                                                              |
+| `download_document`     | Downloads a document into the documents directory.                                                                                                |
+| `list_notes`            | Lists notes on a matter.                                                                                                                          |
+| `create_note`           | Creates a note on a matter or on a contact.                                                                                                       |
+| `list_communications`   | Lists logged communications, filtered by received date.                                                                                           |
+| `list_timers`           | Returns the current user's running timer, if one exists.                                                                                          |
+| `start_timer`           | Starts a billable timer on a matter.                                                                                                              |
+| `stop_timer`            | Stops the running timer.                                                                                                                          |
+| `create_bill`           | Returns a `not_supported` status with instructions, because Clio API v4 does not support bill creation. Generate bills in the Clio web interface. |
 
 ### Prompts and resources
 
@@ -98,18 +98,18 @@ Verification checks local credentials before calling Clio. With a configured con
 
 All variables are read from the process environment. `CLIO_CLIENT_ID` and `CLIO_CLIENT_SECRET` resolve from the OS keyring first, then the process environment, then `~/.clio-mcp/.env`.
 
-| Variable | Required | Default | Purpose |
-| --- | --- | --- | --- |
-| `CLIO_CLIENT_ID` | Only if not stored by setup | stored credential | Your Clio application's Client ID. |
-| `CLIO_CLIENT_SECRET` | Only if not stored by setup | stored credential | Your Clio application's Client Secret. |
-| `CLIO_REQUESTS_PER_MINUTE` | No | `50` | Outbound Clio request limit per minute, shared by all calls. Invalid or non-positive values fall back to 50. |
-| `CLIO_MCP_USE_KEYRING` | No | `1` | Set to `0` (or `false`, `no`, `off`) to use local credential files instead of the OS keyring. |
-| `CLIO_MCP_HOME` | No | `~/.clio-mcp` | Directory for the local credential files. |
-| `CLIO_MCP_TOKEN_KEY` | No | unset | Fernet key that encrypts the local OAuth token cache. Preserve it to read the cache later. |
-| `CLIO_MCP_TOKEN_KEY_RECOVERY` | No | unset | Set to `1` to set aside an encrypted token cache that cannot be decrypted with the current key, so setup can be run again. |
-| `CLIO_MCP_FILES_DIR` | No | `~/clio-mcp-files` | Absolute path of the directory the document tools read and write. |
-| `CLIO_MCP_MAX_FILE_BYTES` | No | `104857600` | Maximum document transfer size in bytes. Must be a positive integer. |
-| `CLIO_MCP_TRANSFER_DEADLINE_SECONDS` | No | calculated from size | Total deadline for one document transfer, in seconds. Must be a positive number. |
+| Variable                             | Required                    | Default              | Purpose                                                                                                                    |
+| ------------------------------------ | --------------------------- | -------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `CLIO_CLIENT_ID`                     | Only if not stored by setup | stored credential    | Your Clio application's Client ID.                                                                                         |
+| `CLIO_CLIENT_SECRET`                 | Only if not stored by setup | stored credential    | Your Clio application's Client Secret.                                                                                     |
+| `CLIO_REQUESTS_PER_MINUTE`           | No                          | `50`                 | Outbound Clio request limit per minute, shared by all calls. Invalid or non-positive values fall back to 50.               |
+| `CLIO_MCP_USE_KEYRING`               | No                          | `1`                  | Set to `0` (or `false`, `no`, `off`) to use local credential files instead of the OS keyring.                              |
+| `CLIO_MCP_HOME`                      | No                          | `~/.clio-mcp`        | Directory for the local credential files.                                                                                  |
+| `CLIO_MCP_TOKEN_KEY`                 | No                          | unset                | Fernet key that encrypts the local OAuth token cache. Preserve it to read the cache later.                                 |
+| `CLIO_MCP_TOKEN_KEY_RECOVERY`        | No                          | unset                | Set to `1` to set aside an encrypted token cache that cannot be decrypted with the current key, so setup can be run again. |
+| `CLIO_MCP_FILES_DIR`                 | No                          | `~/clio-mcp-files`   | Absolute path of the directory the document tools read and write.                                                          |
+| `CLIO_MCP_MAX_FILE_BYTES`            | No                          | `104857600`          | Maximum document transfer size in bytes. Must be a positive integer.                                                       |
+| `CLIO_MCP_TRANSFER_DEADLINE_SECONDS` | No                          | calculated from size | Total deadline for one document transfer, in seconds. Must be a positive number.                                           |
 
 ## Usage with Claude Desktop
 
@@ -120,7 +120,13 @@ Add the server to Claude Desktop's configuration file (`~/Library/Application Su
   "mcpServers": {
     "clio": {
       "command": "uv",
-      "args": ["run", "--locked", "--directory", "/absolute/path/to/clio-mcp", "clio-mcp"]
+      "args": [
+        "run",
+        "--locked",
+        "--directory",
+        "/absolute/path/to/clio-mcp",
+        "clio-mcp"
+      ]
     }
   }
 }
@@ -134,13 +140,13 @@ Stdio is the default. Set `CLIO_MCP_TRANSPORT=streamable-http` to serve the stat
 
 > **Security: this endpoint has no authentication and no TLS.** Anyone who can reach the port can run every tool, including write and delete tools, with this server's vendor credentials. Keep the default loopback bind (`127.0.0.1`), or put the server behind an authenticating TLS proxy on a private network. `CLIO_MCP_ALLOWED_HOSTS` and `CLIO_MCP_ALLOWED_ORIGINS` protect against browser DNS rebinding, not against direct callers. A proxy in front of it needs connection and idle timeouts: a legacy-style `GET /mcp` with `Accept: text/event-stream` holds a stream open until the client disconnects.
 
-| Variable | Default | Purpose |
-| --- | --- | --- |
-| `CLIO_MCP_TRANSPORT` | `stdio` | `stdio` or `streamable-http` (case-insensitive; an empty value selects `stdio`). |
-| `CLIO_MCP_HOST` | `127.0.0.1` | Bind address. `127.0.0.1`, `localhost` and `::1` use the SDK's built-in Host and Origin checks; any other value requires `CLIO_MCP_ALLOWED_HOSTS`. Values are compared exactly, so `LOCALHOST` counts as non-loopback. |
-| `PORT` | `8080` | Port; must be an integer. |
-| `CLIO_MCP_ALLOWED_HOSTS` | unset | Comma-separated `Host` header values accepted on a non-loopback bind, such as `clio.example:8080` or `clio.example:*`. |
-| `CLIO_MCP_ALLOWED_ORIGINS` | unset | Comma-separated `Origin` values accepted on a non-loopback bind, such as `https://clio.example`. Requests with any other `Origin` receive 403; requests without an `Origin` header are accepted. |
+| Variable                   | Default     | Purpose                                                                                                                                                                                                                |
+| -------------------------- | ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CLIO_MCP_TRANSPORT`       | `stdio`     | `stdio` or `streamable-http` (case-insensitive; an empty value selects `stdio`).                                                                                                                                       |
+| `CLIO_MCP_HOST`            | `127.0.0.1` | Bind address. `127.0.0.1`, `localhost` and `::1` use the SDK's built-in Host and Origin checks; any other value requires `CLIO_MCP_ALLOWED_HOSTS`. Values are compared exactly, so `LOCALHOST` counts as non-loopback. |
+| `PORT`                     | `8080`      | Port; must be an integer.                                                                                                                                                                                              |
+| `CLIO_MCP_ALLOWED_HOSTS`   | unset       | Comma-separated `Host` header values accepted on a non-loopback bind, such as `clio.example:8080` or `clio.example:*`.                                                                                                 |
+| `CLIO_MCP_ALLOWED_ORIGINS` | unset       | Comma-separated `Origin` values accepted on a non-loopback bind, such as `https://clio.example`. Requests with any other `Origin` receive 403; requests without an `Origin` header are accepted.                       |
 
 Clio credentials come from the same local storage as stdio (see [Configuration](#configuration)), never from the request. A client disconnect cancels the running request.
 
@@ -225,11 +231,11 @@ Credentials resolve in this order: OS keyring → process environment →
 `~/.clio-mcp/.env`. Setup writes to the OS keyring when available, otherwise to
 the local file with `0600` permissions. The keyring service name is `clio-mcp`.
 
-| OS | Native secret store |
-| --- | --- |
-| macOS | Keychain |
-| Windows | Credential Manager |
-| Linux | Secret Service / KWallet |
+| OS      | Native secret store      |
+| ------- | ------------------------ |
+| macOS   | Keychain                 |
+| Windows | Credential Manager       |
+| Linux   | Secret Service / KWallet |
 
 Set the **process environment variable** `CLIO_MCP_USE_KEYRING=0` to use local files. OAuth tokens are cached in the
 keyring or `~/.clio-mcp/tokens.json`, with refresh and generation protection.

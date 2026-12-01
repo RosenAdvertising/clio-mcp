@@ -23,8 +23,15 @@ def callback(server, path):
     handler.server = server
     handler.path = path
     statuses = []
-    handler.send_response = statuses.append
-    handler.send_header = lambda *a: None
+
+    def send_response(code: int, message: str | None = None) -> None:
+        statuses.append(code)
+
+    def send_header(keyword: str, value: str) -> None:
+        pass
+
+    handler.send_response = send_response
+    handler.send_header = send_header
     handler.end_headers = lambda: None
     handler.wfile = io.BytesIO()
     handler.do_GET()
@@ -84,6 +91,8 @@ def test_bind_before_browser_pkce_random_state_and_close(monkeypatch):
     urls = []
 
     class Server:
+        state: str
+
         def __init__(self, address, handler):
             order.append("bind")
             self.requests = 0
@@ -127,6 +136,8 @@ def test_callback_always_closes_on_failure(monkeypatch, failure):
     closed = []
 
     class Server:
+        state: str
+
         def __init__(self, *args):
             pass
 
@@ -237,6 +248,7 @@ def test_setup_stamps_allowlist_clears_dead_marker_and_hides_secret(
     monkeypatch.setattr(oauth.requests, "post", exchange)
     oauth.main()
     tokens = credentials.get_token_cache(sub)
+    assert tokens is not None
     assert set(tokens) == {
         "access_token",
         "refresh_token",

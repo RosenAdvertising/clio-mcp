@@ -6,6 +6,7 @@ from urllib.parse import parse_qs, urlsplit
 
 import pytest
 import requests
+from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 
 from clio_mcp import server
@@ -158,7 +159,7 @@ async def test_list_tool_rejects_invalid_limit_and_order(
     assert tool is not None
 
     with pytest.raises(ToolError, match="validation error"):
-        await tool.run(arguments, None)
+        await tool.run(arguments, Context(mcp_server=server.mcp))
 
 
 def test_contact_limit_is_total_records_not_auto_pagination_page_size() -> None:

@@ -36,6 +36,7 @@ import logging
 import os
 import secrets
 import stat
+import sys
 import hashlib
 import time
 import threading
@@ -43,7 +44,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field as dataclass_field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, Iterator
+from typing import Any, Iterator, Literal, overload
 
 from cryptography.fernet import Fernet, InvalidToken
 
@@ -140,6 +141,14 @@ def _keyring_enabled() -> bool:
     if "fail." in cls or "null." in cls:
         return False
     return True
+
+
+@overload
+def _read_private_file(path: Path, *, missing_ok: Literal[False] = False) -> bytes: ...
+
+
+@overload
+def _read_private_file(path: Path, *, missing_ok: bool) -> bytes | None: ...
 
 
 def _read_private_file(path: Path, *, missing_ok: bool = False) -> bytes | None:
@@ -319,7 +328,7 @@ def _verify_private(fd):
 
 
 def _private_directory(path: Path) -> int | None:
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
+    path.mkdir(mode=stat.S_IRWXU, parents=True, exist_ok=True)
     _check_identity(path.lstat(), directory=True)
     if not _posix_files():
         return None
@@ -328,10 +337,10 @@ def _private_directory(path: Path) -> int | None:
     )
     try:
         _check_identity(os.fstat(fd), directory=True)
-        os.fchmod(fd, 0o700)  # nosemgrep: python.lang.security.audit.insecure-file-permissions.insecure-file-permissions -- owner-only private credential directory
+        os.fchmod(fd, stat.S_IRWXU)
         final = os.fstat(fd)
         _check_identity(final, directory=True)
-        if stat.S_IMODE(final.st_mode) != 0o700:
+        if stat.S_IMODE(final.st_mode) != stat.S_IRWXU:
             raise CredentialStoreConfigError(
                 "Cannot enforce private directory permissions"
             )
@@ -425,9 +434,7 @@ _process_lock_depth = threading.local()
 
 def _os_lock(fd, *, unlock=False):
     """One nonblocking cross-process lock operation on POSIX or Windows."""
-    try:
-        import fcntl
-    except ImportError:
+    if sys.platform == "win32":
         import msvcrt
 
         # A real byte keeps CRT locking portable even for newly created locks.
@@ -436,6 +443,8 @@ def _os_lock(fd, *, unlock=False):
         os.lseek(fd, 0, os.SEEK_SET)
         msvcrt.locking(fd, msvcrt.LK_UNLCK if unlock else msvcrt.LK_NBLCK, 1)
     else:
+        import fcntl
+
         fcntl.flock(fd, fcntl.LOCK_UN if unlock else fcntl.LOCK_EX | fcntl.LOCK_NB)
 
 

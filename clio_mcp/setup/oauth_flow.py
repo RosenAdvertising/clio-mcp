@@ -44,6 +44,8 @@ class OAuthSetupError(RuntimeError):
 
 
 class _CallbackHandler(BaseHTTPRequestHandler):
+    server: "_CallbackServer"
+
     def setup(self):
         super().setup()
         remaining = max(0.001, self.server.deadline - time.monotonic())
@@ -95,6 +97,12 @@ class _CallbackHandler(BaseHTTPRequestHandler):
 
 
 class _CallbackServer(HTTPServer):
+    state: str
+    code: str | None
+    completed: bool
+    oauth_error: bool
+    deadline: float
+
     def handle_error(self, request, client_address):
         # Callback queries may contain codes; never emit tracebacks/request data.
         pass

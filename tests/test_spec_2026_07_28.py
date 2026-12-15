@@ -57,9 +57,12 @@ def test_local_registry_is_deterministic_and_complete():
     assert [tool.name for tool in first.tools] == [tool.name for tool in second.tools]
     assert len(first.tools) == 30
     assert all(tool.input_schema["type"] == "object" for tool in first.tools)
-    assert len(prompts.prompts) == 4
+    assert len(prompts.prompts) == 5
     assert [str(resource.uri) for resource in resources.resources] == [
-        "clio://practice_areas"
+        "clio://practice_areas",
+        "clio://capabilities",
+        "clio://guide/workflows",
+        "clio://reference/safety",
     ]
 
 

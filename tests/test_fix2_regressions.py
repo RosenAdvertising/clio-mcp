@@ -177,8 +177,10 @@ def test_windows_surface_credentials_commit_and_document_tools(
         return 10
 
     monkeypatch.setattr(client, "transfer", transfer)
-    assert json.loads(server.upload_document("up.bin"))["data"]["id"] == 123
-    assert "Saved to:" in server.download_document(123, "down.bin")
+    assert (
+        json.loads(server.upload_document("up.bin", confirm=True))["data"]["id"] == 123
+    )
+    assert "Saved to:" in server.download_document(123, "down.bin", confirm=True)
     assert (root / "down.bin").read_bytes() == b"downloaded"
     assert 0 in locks and 1 in locks
     credentials.ENV_FILE.unlink(missing_ok=True)
@@ -303,7 +305,9 @@ def test_document_tool_errors_are_readable_json(monkeypatch, kind):
         raise transfers.TransferError("Document transfer failed")
 
     monkeypatch.setattr(client, "transfer", fail)
-    result = json.loads(server.upload_document("absent" if kind == "missing" else "up"))
+    result = json.loads(
+        server.upload_document("absent" if kind == "missing" else "up", confirm=True)
+    )
     assert "error" in result and "PRIVATE-SENTINEL" not in result["error"]
     expected = {
         "missing": "file not found",
@@ -424,7 +428,7 @@ def test_download_tool_safe_errors_and_no_partial_file(monkeypatch, kind):
         raise transfers.TransferError("Document transfer failed")
 
     monkeypatch.setattr(client, "transfer", fail)
-    result = json.loads(server.download_document(123, "doc"))
+    result = json.loads(server.download_document(123, "doc", confirm=True))
     assert "error" in result and "PRIVATE-SENTINEL" not in result["error"]
     root = files.files_directory()
     assert not (root / "doc").exists() and not list(root.glob(".download-*"))

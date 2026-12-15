@@ -128,9 +128,13 @@ def test_practice_area_lookup_does_not_reuse_data_from_previous_credentials(
 
     clients = iter((VendorClient(42), VendorClient(7)))
     monkeypatch.setattr(server, "ClioClient", lambda: next(clients))
-    first = json.loads(server.create_matter("First", 1, practice_area="Family"))
+    first = json.loads(
+        server.create_matter("First", 1, practice_area="Family", confirm=True)
+    )
     second = json.loads(
-        server.create_matter("After reauthorization", 1, practice_area="Family")
+        server.create_matter(
+            "After reauthorization", 1, practice_area="Family", confirm=True
+        )
     )
     assert first["data"]["practice_area_id"] == 42
     assert second["data"]["practice_area_id"] == 7

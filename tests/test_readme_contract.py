@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 
 from mcp import Client
+from gold_adapter import PROMPT_SAMPLES
+from test_gold_standard_contract import citations
 
 from clio_mcp import client, server, transfers
 
@@ -21,17 +23,47 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
         self.assertIn(
             "Read, create, and update access to Clio Manage", server.mcp.instructions
         )
-        self.assertNotRegex(server.mcp.instructions.lower(), r"\bdelet\w*|\bcrud\b")
+        scope = server.mcp.instructions.lower()
+        self.assertIn("0 deletes", scope)
+        self.assertIn("no delete tools", scope)
+        self.assertNotRegex(
+            scope.replace("0 deletes", "").replace("no delete tools", ""),
+            r"\bdelet\w*|\bcrud\b",
+        )
+        overwrites = {"update_matter", "update_task", "complete_task", "stop_timer"}
         for tool in await server.mcp.list_tools():
             with self.subTest(tool=tool.name):
                 self.assertNotRegex(tool.name.lower(), r"delete|remove|destroy")
                 hints = tool.annotations.model_dump(by_alias=True)
-                self.assertIsNot(hints["destructiveHint"], True)
+                self.assertIs(hints["destructiveHint"], tool.name in overwrites)
+                if tool.name in overwrites:
+                    self.assertFalse(hints["readOnlyHint"])
+                    self.assertIn("confirm", tool.input_schema["properties"])
 
     async def test_http_warning_only_advertises_registered_writes(self):
         tools = {t.name: t for t in await server.mcp.list_tools()}
         self.assertEqual(len(tools), 30)
-        self.assertCountEqual(re.findall(r"\| `(\w+)` \|", _section("Tools")), tools)
+        inventory = _section("Tools").split("### Prompts and resources")[0]
+        self.assertCountEqual(re.findall(r"\| `(\w+)` \|", inventory), tools)
+        reads, remainder = inventory.split("### Live writes")
+        writes, unavailable = remainder.split("### Unavailable")
+        self.assertCountEqual(
+            re.findall(r"\| `(\w+)` \|", reads),
+            [
+                name
+                for name, tool in tools.items()
+                if tool.annotations.read_only_hint and name != "create_bill"
+            ],
+        )
+        self.assertCountEqual(
+            re.findall(r"\| `(\w+)` \|", writes),
+            [
+                name
+                for name, tool in tools.items()
+                if not tool.annotations.read_only_hint
+            ],
+        )
+        self.assertEqual(re.findall(r"\| `(\w+)` \|", unavailable), ["create_bill"])
 
         http = _section("HTTP mode")
         self.assertNotRegex(http.lower(), r"\bdelet\w*|\bcrud\b")
@@ -56,22 +88,28 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
             tools = {t.name: t.input_schema for t in (await session.list_tools()).tools}
             prompts = (await session.list_prompts()).prompts
             resources = (await session.list_resources()).resources
-            self.assertEqual(len(prompts), 4)
-            self.assertEqual([str(r.uri) for r in resources], ["clio://practice_areas"])
+            self.assertEqual(len(prompts), 5)
+            self.assertEqual(len(resources), 4)
             self.assertIn("`clio://practice_areas`", guide)
+            self.assertCountEqual(
+                re.findall(r"\| `(clio://[^`]+)` \|", guide),
+                [str(r.uri) for r in resources],
+            )
+            self.assertCountEqual(
+                re.findall(r"\| `(\w+)` \|", guide), [p.name for p in prompts]
+            )
             for prompt in prompts:
                 self.assertIn(f"`{prompt.name}`", guide)
-                args = {a.name: "42" for a in prompt.arguments or []}
+                args = PROMPT_SAMPLES[prompt.name]
                 result = await session.get_prompt(prompt.name, arguments=args)
                 body = "\n".join(m.content.text for m in result.messages)
                 text = (prompt.description or "") + "\n" + body
-                # Clio's prompt references use "(tool)" or "(tool with argument)".
-                refs = r"\((\w+_\w+)(?: with (\w+))?\)"
-                self.assertNotRegex(re.sub(refs, "", text), r"\b\w+_\w+\b")
-                for name, argument in re.findall(refs, text):
-                    self.assertIn(name, tools)
-                    if argument:
-                        self.assertIn(argument, tools[name]["properties"])
+                # Validate named calls against the discovered parameters and required inputs.
+                cited = citations(text, tools, args, prompt.name)
+                self.assertGreaterEqual(len(cited), 2)
+                for name in cited:
+                    if name != "create_bill":
+                        self.assertIn(f"`{name}(", body)
 
     def test_ordinary_requests_and_document_deadlines_stay_distinct(self):
         ordinary = _section("Error handling")

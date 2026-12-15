@@ -17,11 +17,21 @@ def _section(title):
 
 
 class TestReadme(unittest.IsolatedAsyncioTestCase):
+    async def test_server_instructions_and_registered_tools_match_access_scope(self):
+        self.assertIn(
+            "Read, create, and update access to Clio Manage", server.mcp.instructions
+        )
+        self.assertNotRegex(server.mcp.instructions.lower(), r"\bdelet\w*|\bcrud\b")
+        for tool in await server.mcp.list_tools():
+            with self.subTest(tool=tool.name):
+                self.assertNotRegex(tool.name.lower(), r"delete|remove|destroy")
+                hints = tool.annotations.model_dump(by_alias=True)
+                self.assertIsNot(hints["destructiveHint"], True)
+
     async def test_http_warning_only_advertises_registered_writes(self):
         tools = {t.name: t for t in await server.mcp.list_tools()}
         self.assertEqual(len(tools), 30)
         self.assertCountEqual(re.findall(r"\| `(\w+)` \|", _section("Tools")), tools)
-        self.assertFalse(any(name.startswith("delete_") for name in tools))
 
         http = _section("HTTP mode")
         self.assertNotRegex(http.lower(), r"\bdelet\w*|\bcrud\b")
@@ -36,7 +46,9 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
 
         result = object.__new__(client.ClioClient).create_bill(matter_id=42)
         self.assertEqual(result["status"], "not_supported")
-        self.assertIn("`create_bill` | Returns a `not_supported` status", _section("Tools"))
+        self.assertIn(
+            "`create_bill` | Returns a `not_supported` status", _section("Tools")
+        )
 
     async def test_prompts_and_resource_match_the_guide_and_tool_schemas(self):
         guide = _section("Tools").split("### Prompts and resources")[1]

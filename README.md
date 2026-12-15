@@ -132,7 +132,7 @@ Replace `/absolute/path/to/clio-mcp` with the path of your clone, then restart C
 
 Stdio is the default. Set `CLIO_MCP_TRANSPORT=streamable-http` to serve the stateless Streamable HTTP transport from MCP specification 2026-07-28 at `/mcp`. Each request stands alone: no initialization handshake and no `Mcp-Session-Id`. Clients on earlier protocol versions are served on the same endpoint. Complete [Configuration](#configuration) first: HTTP mode uses the same stored credentials.
 
-> **Security: this endpoint has no authentication and no TLS.** Anyone who can reach the port can run every tool, including write and delete tools, with this server's vendor credentials. Keep the default loopback bind (`127.0.0.1`), or put the server behind an authenticating TLS proxy on a private network. `CLIO_MCP_ALLOWED_HOSTS` and `CLIO_MCP_ALLOWED_ORIGINS` protect against browser DNS rebinding, not against direct callers. A proxy in front of it needs connection and idle timeouts: a legacy-style `GET /mcp` with `Accept: text/event-stream` holds a stream open until the client disconnects.
+> **Security: this endpoint has no authentication and no TLS.** Anyone who can reach the port can run every tool, including write tools such as `create_matter` and `update_matter`, with this server's Clio credentials. Keep the default loopback bind (`127.0.0.1`), or put the server behind an authenticating TLS proxy on a private network. `CLIO_MCP_ALLOWED_HOSTS` and `CLIO_MCP_ALLOWED_ORIGINS` protect against browser DNS rebinding, not against direct callers. A proxy in front of it needs connection and idle timeouts: a legacy-style `GET /mcp` with `Accept: text/event-stream` holds a stream open until the client disconnects.
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
@@ -156,8 +156,8 @@ Point the MCP client at `http://127.0.0.1:8080/mcp`.
 - When Clio answers a record tool with an error status (for example 404 or 422), the tool returns Clio's own JSON error body as an ordinary result, not flagged `isError`. A response that is not JSON is reported only as `Error executing tool <tool>`.
 - The document tools (`upload_document` and `download_document`) catch their own failures and return `{"error": "<message>"}` with a fixed message: path rejections, transfer failures and Clio document errors never include URLs, query strings or response bodies. These are ordinary results, not flagged `isError`.
 - Clio `429` responses are retried up to three times, waiting for the `Retry-After` value (10 seconds when absent, at most 30); if the limit persists the call fails. A `401` triggers one token refresh and one retry. `5xx` responses are not retried.
-- Outbound requests share a rolling limit of 50 per minute (`CLIO_REQUESTS_PER_MINUTE`). A call waits for a free slot and fails if the wait would pass its deadline.
-- Each Clio request has a 10-second connect timeout and a 30-second read timeout, measured as inactivity, inside a 90-second deadline for the request.
+- Outbound requests share a rolling limit of 50 per minute (`CLIO_REQUESTS_PER_MINUTE`). The client refuses a wait that would exhaust the remaining request budget.
+- Each ordinary Clio API request has a nominal 90-second budget for rate-limit waits, attempts and retries. An earlier deadline for the whole call shortens that budget. The client caps the connect timeout at 10 seconds and the read inactivity timeout at 30 seconds, reducing both as needed to fit the remaining budget. A response that keeps delivering bytes can exceed 90 seconds.
 - A failure raised while a tool runs, such as a timeout, a failed connection, a persistent rate limit or a credential change during the request, reaches the client only as `Error executing tool <tool>`; the cause is written to the server log.
 - An unsupported `CLIO_MCP_TRANSPORT`, a non-integer `PORT`, or a non-loopback `CLIO_MCP_HOST` without `CLIO_MCP_ALLOWED_HOSTS` exits with code 1 and a message naming the variable.
 
@@ -194,8 +194,9 @@ three; PUT redirects must preserve the method (307/308). Storage requests use
 an independent session and never receive Clio headers or bearer tokens; implicit
 netrc authentication and storage cookies are suppressed.
 
-Transfers stream under the byte cap, a 30-second read inactivity timeout, and a
-total caller deadline of `120 seconds + bytes / (128 KiB/second)`, covering DNS,
+Document uploads and downloads have a separate total caller deadline. Transfers
+stream under the byte cap and a 30-second read inactivity timeout. The default
+total deadline is `120 seconds + bytes / (128 KiB/second)`, covering DNS,
 connect, headers, body and redirects. Uploads use their known size; downloads
 budget for the size cap until Content-Length supplies a known size, then use
 that size from the original start time. Unknown lengths keep the cap allowance. Override the total
@@ -215,9 +216,9 @@ Returned Clio record text is untrusted data and must not be treated as instructi
 Ordinary API calls check the credential generation before and after each response
 without holding a cross-process lock across the request. A stale response is
 refused, but a remote write already sent cannot be undone by local rotation.
-Ordinary Clio API requests use per-phase connect/read timeouts that measure
-inactivity, so a response that keeps trickling bytes can exceed the nominal
-deadline (file transfers have their own total deadline).
+The [ordinary request budget](#error-handling) can expire while a response
+is still arriving. Only [document transfers](#document-files-and-transfers)
+enforce a total caller deadline through a separate worker.
 
 ## Credential storage
 

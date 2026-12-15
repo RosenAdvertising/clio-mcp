@@ -8,7 +8,11 @@
 
 Connect your MCP client to [Clio Manage](https://www.clio.com) to review matters, manage tasks and record billable work.
 
-**Try a read.** Ask “What’s pending on matter 42?” After verifying the matter ID, call `list_tasks(status="pending", matter_id=42, limit=25)`. If the result contains two tasks and no next page, report their names, due dates and owners. If you hit the cap or see `truncated: true`, report how many records you read and mark the list partial.
+**Try a read.** Ask “What’s pending on matter 42?” After verifying the matter ID, call `list_tasks(status="pending", matter_id=42, limit=25)`.
+
+> **Synthetic result** — Matter 42 has two pending tasks. Review the settlement draft (task 81, Maya Chen, due Dec 16, 2026) and send it to the client (task 82, Alex Lee, due Dec 17, 2026). Two records read, no more pages.
+
+If you hit the cap or see `truncated: true`, report how many records you read and mark the list partial.
 
 The server registers **30 tools, 5 prompts and 4 resources**. It offers 15 reads and 14 live writes. There are no delete tools. The remaining entry, `create_bill`, is unavailable because Clio API v4 does not support bill creation.
 
@@ -22,7 +26,7 @@ The server registers **30 tools, 5 prompts and 4 resources**. It offers 15 reads
 | `list_practice_areas` | Lists practice areas, up to 5 API pages. |
 | `list_users` | Lists firm users, for ID lookup. |
 | `list_matters` | Lists matters by status (open, pending or closed), optional text query and sort order. |
-| `get_matter` | Returns the client, responsible attorney, billing method, dates and custom fields for one matter. |
+| `get_matter` | Returns the client, responsible attorney, billing method, dates (including any recorded statute of limitations) and custom fields for one matter. |
 | `list_contacts` | Searches contacts by type (Person or Company) and sort order. |
 | `get_contact` | Returns contact details including addresses, email and phone numbers. |
 | `list_tasks` | Lists tasks by status (pending or complete), matter and sort order. |
@@ -48,7 +52,7 @@ Omit `confirm` or pass `confirm=false` to see a `confirmation_required` preview.
 | `complete_task` | Marks a task complete. |
 | `create_calendar_entry` | Adds an event. If you omit the calendar owner, Clio MCP looks up the first calendar. |
 | `create_time_entry` | Logs billable time from decimal hours and an hourly rate. |
-| `create_expense_entry` | Logs an expense (disbursement) in dollars. |
+| `create_expense_entry` | Logs an expense (disbursement) in the account currency. |
 | `upload_document` | Uploads a file from the documents directory to Clio. |
 | `download_document` | Saves a new file in the documents directory or counts bytes without saving if you omit the output path. |
 | `create_note` | Creates a note on a matter or on a contact. |
@@ -65,8 +69,8 @@ Omit `confirm` or pass `confirm=false` to see a `confirmation_required` preview.
 
 | Prompt | Arguments | Result |
 | --- | --- | --- |
-| `daily_briefing` | None | Agenda with pending tasks, calendar events and recent work. |
-| `prioritize` | None | Open files ranked by recorded deadlines and follow-up needs. |
+| `daily_briefing` | None | Agenda with firm-wide pending tasks, calendar events and recent work. |
+| `prioritize` | None | Open matters ranked by recorded limitations dates and pending tasks, with detailed review of up to 15 matters. |
 | `task_report` | None | Due dates and assignment gaps grouped by matter. |
 | `strategize` | `matter_id` (integer) | Sourced matter brief, prepared as a draft for attorney review. |
 | `billing_and_ar_review` | `start_date`, `end_date` (YYYY-MM-DD) | Time and costs in the date range, current drafts and overdue invoices by age. |
@@ -78,7 +82,7 @@ Omit `confirm` or pass `confirm=false` to see a `confirmation_required` preview.
 | `clio://guide/workflows` | text/markdown | Prompt selection, call order and a client lookup example. |
 | `clio://reference/safety` | text/markdown | Privilege, coverage, financial reporting and approvals. |
 
-Activity records do not establish billing status. Verify possible unbilled work in Clio. This server has no trust ledger review. Never calculate a limitations date from a record description.
+This server's activity fields do not include billing status. Verify possible unbilled work in Clio. This server has no trust ledger review. Never calculate a limitations date from a record description.
 
 ## Requirements
 

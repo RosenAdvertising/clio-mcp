@@ -101,6 +101,78 @@ async def test_preview_then_confirm(name, monkeypatch):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("amount", "display"),
+    [(12345.67, "12,345.67"), (1234567.89, "1,234,567.89"), (10, "10.00")],
+)
+async def test_expense_preview_shows_account_currency_to_the_cent(amount, display):
+    args = dict(WRITE_SAMPLES["create_expense_entry"], amount=amount)
+    async with Client(server.mcp, cache=None) as session:
+        result = await session.call_tool("create_expense_entry", args)
+        assert not result.is_error
+        preview = json.loads(result.content[0].text)
+        assert preview["status"] == "confirmation_required"
+        assert f"{display} (account currency)" in preview["effect"]
+        assert "$" not in preview["effect"]
+
+
+@pytest.mark.asyncio
+async def test_time_preview_preserves_decimal_hours_and_hourly_rate():
+    args = dict(WRITE_SAMPLES["create_time_entry"], hours=1.23456789, rate=12345.67)
+    async with Client(server.mcp, cache=None) as session:
+        result = await session.call_tool("create_time_entry", args)
+        assert not result.is_error
+        effect = result.structured_content["effect"]
+        assert "1.23456789 billable hours" in effect
+        assert "12,345.67" in effect
+        assert "$" not in effect
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("name", "args"),
+    [
+        pytest.param(
+            "create_note", {"subject": "Call", "detail": "Review"}, id="no-id"
+        ),
+        pytest.param(
+            "create_note",
+            dict(WRITE_SAMPLES["create_note"], contact_id=7),
+            id="both-ids",
+        ),
+    ]
+    + [
+        pytest.param(
+            "create_time_entry",
+            dict(WRITE_SAMPLES["create_time_entry"], hours=hours),
+            id=f"hours-{hours}",
+        )
+        for hours in (-1, 0, float("nan"), 1e308)
+    ]
+    + [
+        pytest.param(
+            "create_expense_entry",
+            dict(WRITE_SAMPLES["create_expense_entry"], amount=amount),
+            id=f"amount-{amount}",
+        )
+        for amount in (-1, 0, float("nan"), float("inf"))
+    ],
+)
+async def test_invalid_writes_fail_before_preview(name, args, monkeypatch):
+    def unexpected(*args, **kwargs):
+        pytest.fail("Invalid writes must fail before credential lookup or HTTP")
+
+    monkeypatch.setattr(requests.Session, "request", unexpected)
+    monkeypatch.setattr(credentials, "get_token_cache", unexpected)
+    async with Client(server.mcp, cache=None) as session:
+        for arguments in (args, dict(args, confirm=False)):
+            result = await session.call_tool(name, arguments)
+            assert result.is_error
+            assert result.structured_content["code"] == "VALIDATION_ERROR"
+            assert "confirmation_required" not in result.content[0].text
+
+
+@pytest.mark.asyncio
 async def test_bill_creation_is_unavailable_without_credentials(monkeypatch):
     def unexpected(*args, **kwargs):
         pytest.fail("The unsupported operation must stay local")

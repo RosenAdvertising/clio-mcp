@@ -59,16 +59,17 @@ repos:
   # Python
   # ─────────────────────────────────────────────────────────────
   # Use the project lock's Ruff version; no separate mutable hook release.
+  # Allow uv to populate the locked environment on a fresh CI runner.
   - repo: local
     hooks:
       - id: ruff
         name: ruff (locked project environment)
-        entry: uv run --locked --offline ruff check --fix --exit-non-zero-on-fix
+        entry: uv run --locked ruff check --fix --exit-non-zero-on-fix
         language: system
         types_or: [python, pyi]
       - id: ruff-format
         name: ruff-format (locked project environment)
-        entry: uv run --locked --offline ruff format
+        entry: uv run --locked ruff format
         language: system
         types_or: [python, pyi]
 

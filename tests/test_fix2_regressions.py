@@ -95,7 +95,6 @@ def test_windows_surface_credentials_commit_and_document_tools(
 ):
     import fcntl
 
-    original_import = builtins.__import__
     locks = []
     backend = "keyring" if use_keyring else "file"
     if use_keyring:
@@ -120,12 +119,7 @@ def test_windows_surface_credentials_commit_and_document_tools(
         sys.modules, "msvcrt", SimpleNamespace(locking=locking, LK_UNLCK=0, LK_NBLCK=1)
     )
 
-    def windows_import(name, *args, **kwargs):
-        if name == "fcntl":
-            raise ImportError("Windows has no fcntl")
-        return original_import(name, *args, **kwargs)
-
-    monkeypatch.setattr(builtins, "__import__", windows_import)
+    monkeypatch.setattr(sys, "platform", "win32")
     for flag in ["O_NOFOLLOW", "O_DIRECTORY", "fchmod"]:
         monkeypatch.delattr(os, flag, raising=False)
     original_open = os.open
@@ -145,7 +139,9 @@ def test_windows_surface_credentials_commit_and_document_tools(
         )
         == backend
     )
-    assert credentials.get_token_cache("local")["access_token"] == "fixture"
+    tokens = credentials.get_token_cache("local")
+    assert tokens is not None
+    assert tokens["access_token"] == "fixture"
     root = files.files_directory()
     (root / "up.bin").write_bytes(b"fixture")
 

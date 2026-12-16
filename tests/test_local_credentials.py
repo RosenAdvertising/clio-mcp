@@ -21,14 +21,17 @@ def test_app_credentials_resolve_keyring_then_env_then_file(monkeypatch):
     )
     monkeypatch.setattr(credentials, "_keyring_enabled", lambda: True)
     pair = credentials.resolve_app_credentials()
+    assert pair is not None
     assert (pair.client_id, pair.client_secret) == ("keyring-id", "keyring-secret")
     assert "keyring-secret" not in repr(pair)
     values.clear()
     pair = credentials.resolve_app_credentials()
+    assert pair is not None
     assert (pair.client_id, pair.client_secret) == ("env-id", "env-secret")
     monkeypatch.delenv("CLIO_CLIENT_ID")
     monkeypatch.delenv("CLIO_CLIENT_SECRET")
     pair = credentials.resolve_app_credentials()
+    assert pair is not None
     assert (pair.client_id, pair.client_secret) == ("file-id", "file-secret")
     assert credentials.ENV_FILE.stat().st_mode & 0o777 == 0o600
 

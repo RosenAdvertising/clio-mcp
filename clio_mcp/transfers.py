@@ -10,6 +10,7 @@ import time
 from urllib.parse import urljoin, urlsplit
 
 import requests
+from requests.auth import AuthBase
 
 from clio_mcp.files import max_bytes
 
@@ -50,8 +51,8 @@ def _deadline_seconds(size):
 
 def _public(address):
     ip = ipaddress.ip_address(address.split("%", 1)[0])
-    if getattr(ip, "ipv4_mapped", None):
-        ip = ip.ipv4_mapped
+    if isinstance(ip, ipaddress.IPv6Address) and (mapped := ip.ipv4_mapped) is not None:
+        ip = mapped
     if ip.version == 4 and (
         ip in ipaddress.ip_network("100.64.0.0/10")
         or ip in ipaddress.ip_network("198.18.0.0/15")
@@ -104,7 +105,7 @@ def _destination(url, deadline, *, proxied=False):
     return parsed, host, port
 
 
-class _NoStorageAuth(requests.auth.AuthBase):
+class _NoStorageAuth(AuthBase):
     def __call__(self, request):
         # Keep environment CA/proxy support while suppressing implicit netrc auth.
         request.headers.pop("Authorization", None)

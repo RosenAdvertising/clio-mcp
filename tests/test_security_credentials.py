@@ -214,7 +214,9 @@ def test_multiprocess_refresh_rotates_once_and_adopts_winner():
     assert run_processes(refresh_worker, (calls,)) == ["new", "new"]
     assert calls.value == 1
     assert credentials.credential_generation(sub) == 2
-    assert credentials.get_token_cache(sub)["refresh_token"] == "rotated"
+    tokens = credentials.get_token_cache(sub)
+    assert tokens is not None
+    assert tokens["refresh_token"] == "rotated"
     assert all(
         stat.S_IMODE(p.stat().st_mode) == 0o600
         for p in credentials.CONFIG_DIR.glob("*.lock")

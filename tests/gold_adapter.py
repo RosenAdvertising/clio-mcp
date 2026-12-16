@@ -6,6 +6,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 from mcp import Client
+from mcp.types import TextContent
 import pytest
 import requests
 
@@ -111,7 +112,9 @@ def gold_adapter(tmp_path):
             assert result.is_error
             assert result.structured_content["code"] == code
             assert marker not in result.model_dump_json()
-            return result.content[0].text
+            block = result.content[0]
+            assert isinstance(block, TextContent)
+            return block.text
 
         with (
             patch.object(requests.Session, "request", request),

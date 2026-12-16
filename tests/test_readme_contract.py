@@ -6,7 +6,7 @@ from pathlib import Path
 
 from mcp import Client
 from gold_adapter import PROMPT_SAMPLES
-from test_gold_standard_contract import citations
+from test_gold_standard_contract import citations, content
 
 from clio_mcp import client, server, transfers
 
@@ -20,10 +20,10 @@ def _section(title):
 
 class TestReadme(unittest.IsolatedAsyncioTestCase):
     async def test_server_instructions_and_registered_tools_match_access_scope(self):
-        self.assertIn(
-            "Read, create, and update access to Clio Manage", server.mcp.instructions
-        )
-        scope = server.mcp.instructions.lower()
+        instructions = server.mcp.instructions
+        assert instructions
+        self.assertIn("Read, create, and update access to Clio Manage", instructions)
+        scope = instructions.lower()
         self.assertIn("0 deletes", scope)
         self.assertIn("no delete tools", scope)
         self.assertNotRegex(
@@ -34,6 +34,7 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
         for tool in await server.mcp.list_tools():
             with self.subTest(tool=tool.name):
                 self.assertNotRegex(tool.name.lower(), r"delete|remove|destroy")
+                assert tool.annotations is not None, tool.name
                 hints = tool.annotations.model_dump(by_alias=True)
                 self.assertIs(hints["destructiveHint"], tool.name in overwrites)
                 if tool.name in overwrites:
@@ -41,7 +42,10 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
                     self.assertNotIn("confirm", tool.input_schema["properties"])
 
     async def test_http_warning_only_advertises_registered_writes(self):
-        tools = {t.name: t for t in await server.mcp.list_tools()}
+        tools = {}
+        for tool in await server.mcp.list_tools():
+            assert tool.annotations is not None, tool.name
+            tools[tool.name] = tool.annotations
         self.assertEqual(len(tools), 29)
         self.assertNotIn("create_bill", tools)
         inventory = _section("Tools").split("### Prompts and resources")[0]
@@ -49,15 +53,11 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
         reads, writes = inventory.split("### Live writes")
         self.assertCountEqual(
             re.findall(r"\| `(\w+)` \|", reads),
-            [name for name, tool in tools.items() if tool.annotations.read_only_hint],
+            [name for name, hints in tools.items() if hints.read_only_hint],
         )
         self.assertCountEqual(
             re.findall(r"\| `(\w+)` \|", writes),
-            [
-                name
-                for name, tool in tools.items()
-                if not tool.annotations.read_only_hint
-            ],
+            [name for name, hints in tools.items() if not hints.read_only_hint],
         )
         unavailable = _section("Unavailable operations")
         self.assertEqual(re.findall(r"\| `(\w+)` \|", unavailable), ["create_bill"])
@@ -70,7 +70,7 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
         examples = re.findall(r"`(\w+)`", warning)
         self.assertCountEqual(examples, ["create_matter", "update_matter"])
         for name in examples:
-            hints = tools[name].annotations.model_dump(by_alias=True)
+            hints = tools[name].model_dump(by_alias=True)
             self.assertFalse(hints["readOnlyHint"])
 
         with self.assertRaises(client.ClioDegradedError) as caught:
@@ -97,7 +97,7 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
                 self.assertIn(f"`{prompt.name}`", guide)
                 args = PROMPT_SAMPLES[prompt.name]
                 result = await session.get_prompt(prompt.name, arguments=args)
-                body = "\n".join(m.content.text for m in result.messages)
+                body = content(result)
                 text = (prompt.description or "") + "\n" + body
                 # Validate named calls against the discovered parameters and required inputs.
                 cited = citations(text, tools, args, prompt.name)

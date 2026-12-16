@@ -7,6 +7,7 @@ from urllib.parse import urlsplit
 
 from gold_adapter import WRITE_SAMPLES
 from mcp import Client
+from mcp.types import TextContent, TextResourceContents
 import pytest
 import requests
 
@@ -62,13 +63,16 @@ async def test_every_live_tool_uses_standard_hints_and_no_custom_parameter():
         tools = (await session.list_tools()).tools
     assert len(tools) == 29
     assert "create_bill" not in {t.name for t in tools}
-    writes = {t.name for t in tools if not t.annotations.read_only_hint}
-    assert writes == WRITE_SAMPLES.keys()
-    assert len(tools) - len(writes) == 15 and len(writes) == 14
+    writes = set()
     for tool in tools:
+        assert tool.annotations is not None, tool.name
+        if not tool.annotations.read_only_hint:
+            writes.add(tool.name)
         values = tool.annotations.model_dump(by_alias=True)
         assert all(type(values[hint]) is bool for hint in HINTS), tool.name
         assert "confirm" not in tool.input_schema["properties"], tool.name
+    assert writes == WRITE_SAMPLES.keys()
+    assert len(tools) - len(writes) == 15 and len(writes) == 14
 
 
 @pytest.mark.asyncio
@@ -81,8 +85,10 @@ async def test_write_tool_runs_on_the_first_call(name, monkeypatch):
     async with Client(server.mcp, cache=None) as session:
         result = await session.call_tool(name, WRITE_SAMPLES[name])
     assert not result.is_error
-    assert "confirmation_required" not in result.content[0].text
-    assert "error" not in result.content[0].text
+    block = result.content[0]
+    assert isinstance(block, TextContent)
+    assert "confirmation_required" not in block.text
+    assert "error" not in block.text
     if name == "download_document":
         assert calls == [("GET", "documents/9"), ("GET", "storage")]
         assert (directory / "copy.txt").read_bytes() == b"sample"
@@ -178,14 +184,18 @@ async def test_retired_bill_creation_is_absent_and_fails_locally(monkeypatch):
         result = await session.call_tool("create_bill", {"matter_id": 42})
     assert result.is_error
     assert result.structured_content["code"] == "UNSUPPORTED"
-    assert "web interface" in result.content[0].text
+    block = result.content[0]
+    assert isinstance(block, TextContent)
+    assert "web interface" in block.text
 
 
 @pytest.mark.asyncio
 async def test_capabilities_report_live_and_unavailable_counts_apart():
     async with Client(server.mcp, cache=None) as session:
         body = await session.read_resource("clio://capabilities")
-    capabilities = json.loads(body.contents[0].text)
+    resource = body.contents[0]
+    assert isinstance(resource, TextResourceContents)
+    capabilities = json.loads(resource.text)
     assert capabilities["counts"]["R"] == 15
     assert capabilities["counts"]["W"] == 14
     assert capabilities["counts"]["D"] == 0
@@ -196,5 +206,7 @@ async def test_capabilities_report_live_and_unavailable_counts_apart():
     assert all("confirm" not in entry for entry in capabilities["tools"].values())
     async with Client(server.mcp, cache=None) as session:
         safety = await session.read_resource("clio://reference/safety")
-    text = safety.contents[0].text
+    resource = safety.contents[0]
+    assert isinstance(resource, TextResourceContents)
+    text = resource.text
     assert "create_bill" in text and "web interface" in text

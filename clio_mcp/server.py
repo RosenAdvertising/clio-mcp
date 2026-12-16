@@ -1063,6 +1063,8 @@ async def capabilities() -> str:
     tools = {}
     for tool in await mcp.list_tools():
         name = tool.name
+        if tool.annotations is None:
+            raise ValueError(f"Missing tool annotations for {name}")
         tools[name] = {
             "class": "R" if tool.annotations.read_only_hint else "W",
             "group": TOOL_GROUPS.get(name, name.removeprefix("list_")),

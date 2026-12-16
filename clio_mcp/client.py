@@ -1250,8 +1250,7 @@ class ClioClient:
 
     @staticmethod
     def create_bill(matter_id, subject=None, issued_at=None, due_at=None):
-        return {
-            "status": "not_supported",
-            "code": "UNSUPPORTED",
-            "message": "UNSUPPORTED: Clio API v4 does not support bill creation. Generate bills in the Clio web interface under Billing.",
-        }
+        """Retired helper. No workflow calls it and no tool registers it."""
+        raise ClioDegradedError(
+            "Clio API v4 does not support bill creation.", public_code="UNSUPPORTED"
+        )

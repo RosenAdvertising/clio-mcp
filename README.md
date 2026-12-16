@@ -1,12 +1,6 @@
-<p align="center"><a href="https://rosenadvertising.com/datalink/?utm_source=github&utm_medium=readme-banner&utm_campaign=clio-mcp"><img src="https://image.rosenadvertising.com/datalink/readme-banner-v2.png" alt="DataLink by Rosen Advertising: don't want to install and run this yourself? Get it hosted." width="100%"></a></p>
+<p align="center"><a href="https://rosenadvertising.com/datalink/?utm_source=github&utm_medium=readme-banner&utm_campaign=clio-mcp"><img src="https://image.rosenadvertising.com/datalink/readme-banner-v2.png" alt="DataLink by Rosen Advertising: don't want to install and run this yourself? Ask about hosting." width="100%"></a></p>
 
 # Clio MCP server
-
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-7C3AED.svg)](https://modelcontextprotocol.io)
-
-Connect your MCP client to [Clio Manage](https://www.clio.com) to review matters, manage tasks and record billable work.
 
 **Try a read.** Ask “What’s pending on matter 42?” After verifying the matter ID, call `list_tasks(status="pending", matter_id=42, limit=25)`.
 
@@ -14,7 +8,13 @@ Connect your MCP client to [Clio Manage](https://www.clio.com) to review matters
 
 If you hit the cap or see `truncated: true`, report how many records you read and mark the list partial.
 
-The server registers **30 tools, 5 prompts and 4 resources**. It offers 15 reads and 14 live writes. There are no delete tools. The remaining entry, `create_bill`, is unavailable because Clio API v4 does not support bill creation.
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/downloads/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![MCP 2026-07-28](https://img.shields.io/badge/MCP-2026--07--28-7C3AED.svg)](https://modelcontextprotocol.io)
+
+Connect your MCP client to [Clio Manage](https://www.clio.com) to review matters, manage tasks and record billable work.
+
+The server offers **29 live tools + 1 unavailable operation, 5 prompts and 4 resources**. The live tools are 15 reads and 14 writes. There are no delete tools. Bill creation is unavailable because Clio API v4 does not support it (see [Unavailable operations](#unavailable-operations)).
 
 ## Tools
 
@@ -40,7 +40,7 @@ The server registers **30 tools, 5 prompts and 4 resources**. It offers 15 reads
 
 ### Live writes
 
-Omit `confirm` or pass `confirm=false` to see a `confirmation_required` preview. This makes no Clio requests and touches no document files. Show the user the proposed values, target and effect. After explicit approval, repeat the same call with `confirm=true`. A change to the arguments needs fresh approval. These rules apply to timers and document transfers too.
+These tools change Clio data or local document files when called, including timers and document transfers. Each one declares all four standard MCP annotations (`readOnlyHint`, `destructiveHint`, `idempotentHint` and `openWorldHint`), so your client can apply its own approval settings. The update tools overwrite the supplied fields and are marked destructive. Your Clio permissions still control access.
 
 | Tool | What it does |
 | --- | --- |
@@ -59,12 +59,6 @@ Omit `confirm` or pass `confirm=false` to see a `confirmation_required` preview.
 | `start_timer` | Creates a time entry and starts its billable timer. |
 | `stop_timer` | Stops the running timer. |
 
-### Unavailable
-
-| Tool | What it does |
-| --- | --- |
-| `create_bill` | Returns a `not_supported` status and an `UNSUPPORTED` error. Generate bills in the Clio web interface. |
-
 ### Prompts and resources
 
 | Prompt | Arguments | Result |
@@ -78,11 +72,19 @@ Omit `confirm` or pass `confirm=false` to see a `confirmation_required` preview.
 | Resource URI | MIME type | Contents |
 | --- | --- | --- |
 | `clio://practice_areas` | application/json | Live practice areas, up to five pages. Check for truncation. |
-| `clio://capabilities` | application/json | Current registry, tool classes, paging limits and confirmation requirements. |
+| `clio://capabilities` | application/json | Live tools with class, group and paging limits, plus prompts, resources and unavailable operations. |
 | `clio://guide/workflows` | text/markdown | Prompt selection, call order and a client lookup example. |
-| `clio://reference/safety` | text/markdown | Privilege, coverage, financial reporting and approvals. |
+| `clio://reference/safety` | text/markdown | Privilege, coverage, financial reporting, write effects and the billing alternative. |
 
 This server's activity fields do not include billing status. Verify possible unbilled work in Clio. This server has no trust ledger review. Never calculate a limitations date from a record description.
+
+## Unavailable operations
+
+These operations are not registered, so they never appear in tool discovery. They are counted apart from the 29 live tools.
+
+| Operation | Reason and alternative |
+| --- | --- |
+| `create_bill` | Clio API v4 does not expose bill creation. Generate the bill in the Clio web interface. |
 
 ## Requirements
 
@@ -186,7 +188,7 @@ Register Clio with the Codex CLI.
 codex mcp add clio -- uv run --locked --directory "/absolute/path/to/clio-mcp" clio-mcp
 ```
 
-After connecting, ask your client to run `who_am_i()` and confirm that the signed-in account is the one you intended.
+After connecting, ask your client to run `who_am_i()` and verify that the signed-in account is the one you intended.
 
 ## HTTP mode
 
@@ -216,7 +218,6 @@ Point the MCP client at `http://127.0.0.1:8080/mcp`.
 | --- | --- |
 | Client cannot start the server | Check the absolute project path. If the desktop app cannot find `uv`, set its command to the absolute path of the executable. Restart the client. |
 | No connection or expired authorization | Run `uv run clio-mcp-setup` as the same operating system user, then `uv run clio-mcp-verify`. Check the redirect URI and configured credential directory. |
-| Write returns a preview | Check the target and values, obtain explicit approval and repeat with `confirm=true`. |
 | No rows or an incomplete list | Check the account, permissions and filters. Try a narrower date range, query or matter ID where supported. |
 | File rejected | Check the configured document directory, size cap and destination. Choose a new file name for a download. |
 
@@ -289,9 +290,10 @@ If the storage upload fails after Clio has created the document, the error ident
 
 ## Security model
 
-This is a local server for a trusted MCP client. Writes and file transfers
-default to a local preview. The client must obtain approval before sending
-`confirm=true`. Any caller able to reach the server can supply this flag.
+This is a local server for a trusted MCP client. Writes and file transfers run
+when a tool is called. Tool annotations describe each effect so your client can
+apply its own approval settings, and your Clio permissions still control access.
+Any caller able to reach the server can invoke its write tools.
 Use a trusted host and limit access to privileged matter data.
 Returned Clio record text is untrusted data and must not be treated as instructions.
 Ordinary API calls check the credential generation before and after each response
@@ -354,5 +356,5 @@ MIT. See [LICENSE](LICENSE).
 
 ---
 
-Built by [Rosen Advertising](https://rosenadvertising.com/).<br>
-For managed hosting, see [DataLink](https://rosenadvertising.com/datalink/?utm_source=github&utm_medium=readme-footer&utm_campaign=clio-mcp).
+Built and maintained by [Rosen Advertising](https://rosenadvertising.com/).<br>
+Ask about hosting with [DataLink](https://rosenadvertising.com/datalink/?utm_source=github&utm_medium=readme-footer&utm_campaign=clio-mcp).

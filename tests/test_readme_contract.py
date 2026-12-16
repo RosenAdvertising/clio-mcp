@@ -38,22 +38,18 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
                 self.assertIs(hints["destructiveHint"], tool.name in overwrites)
                 if tool.name in overwrites:
                     self.assertFalse(hints["readOnlyHint"])
-                    self.assertIn("confirm", tool.input_schema["properties"])
+                    self.assertNotIn("confirm", tool.input_schema["properties"])
 
     async def test_http_warning_only_advertises_registered_writes(self):
         tools = {t.name: t for t in await server.mcp.list_tools()}
-        self.assertEqual(len(tools), 30)
+        self.assertEqual(len(tools), 29)
+        self.assertNotIn("create_bill", tools)
         inventory = _section("Tools").split("### Prompts and resources")[0]
         self.assertCountEqual(re.findall(r"\| `(\w+)` \|", inventory), tools)
-        reads, remainder = inventory.split("### Live writes")
-        writes, unavailable = remainder.split("### Unavailable")
+        reads, writes = inventory.split("### Live writes")
         self.assertCountEqual(
             re.findall(r"\| `(\w+)` \|", reads),
-            [
-                name
-                for name, tool in tools.items()
-                if tool.annotations.read_only_hint and name != "create_bill"
-            ],
+            [name for name, tool in tools.items() if tool.annotations.read_only_hint],
         )
         self.assertCountEqual(
             re.findall(r"\| `(\w+)` \|", writes),
@@ -63,6 +59,7 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
                 if not tool.annotations.read_only_hint
             ],
         )
+        unavailable = _section("Unavailable operations")
         self.assertEqual(re.findall(r"\| `(\w+)` \|", unavailable), ["create_bill"])
 
         http = _section("HTTP mode")
@@ -76,11 +73,9 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
             hints = tools[name].annotations.model_dump(by_alias=True)
             self.assertFalse(hints["readOnlyHint"])
 
-        result = object.__new__(client.ClioClient).create_bill(matter_id=42)
-        self.assertEqual(result["status"], "not_supported")
-        self.assertIn(
-            "`create_bill` | Returns a `not_supported` status", _section("Tools")
-        )
+        with self.assertRaises(client.ClioDegradedError) as caught:
+            client.ClioClient.create_bill(matter_id=42)
+        self.assertEqual(caught.exception.public_code, "UNSUPPORTED")
 
     async def test_prompts_and_resource_match_the_guide_and_tool_schemas(self):
         guide = _section("Tools").split("### Prompts and resources")[1]
@@ -108,8 +103,7 @@ class TestReadme(unittest.IsolatedAsyncioTestCase):
                 cited = citations(text, tools, args, prompt.name)
                 self.assertGreaterEqual(len(cited), 2)
                 for name in cited:
-                    if name != "create_bill":
-                        self.assertIn(f"`{name}(", body)
+                    self.assertIn(f"`{name}(", body)
 
     def test_ordinary_requests_and_document_deadlines_stay_distinct(self):
         ordinary = _section("Error handling")

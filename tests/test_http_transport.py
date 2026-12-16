@@ -128,13 +128,9 @@ def test_practice_area_lookup_does_not_reuse_data_from_previous_credentials(
 
     clients = iter((VendorClient(42), VendorClient(7)))
     monkeypatch.setattr(server, "ClioClient", lambda: next(clients))
-    first = json.loads(
-        server.create_matter("First", 1, practice_area="Family", confirm=True)
-    )
+    first = json.loads(server.create_matter("First", 1, practice_area="Family"))
     second = json.loads(
-        server.create_matter(
-            "After reauthorization", 1, practice_area="Family", confirm=True
-        )
+        server.create_matter("After reauthorization", 1, practice_area="Family")
     )
     assert first["data"]["practice_area_id"] == 42
     assert second["data"]["practice_area_id"] == 7
@@ -188,7 +184,6 @@ def test_http_tools_list_matches_the_stdio_registry() -> None:
         "list_timers",
         "start_timer",
         "stop_timer",
-        "create_bill",
     }
     assert [tool["inputSchema"] for tool in http_tools] == [
         tool.input_schema for tool in stdio_tools

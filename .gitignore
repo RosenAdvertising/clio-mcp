@@ -14,7 +14,7 @@ venv/
 # Secrets — never commit
 .env
 *.json
-!pyproject.toml
+!server.json
 
 # IDE
 .DS_Store

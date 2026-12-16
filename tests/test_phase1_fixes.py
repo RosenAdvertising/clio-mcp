@@ -49,7 +49,10 @@ def test_create_time_entry_posts_hourly_rate_without_multiplying(monkeypatch) ->
 
     result = json.loads(
         server.create_time_entry(
-            matter_id=1, date="2026-07-21", hours=2.0, rate=200.0, confirm=True
+            matter_id=1,
+            date="2026-07-21",
+            hours=2.0,
+            rate=200.0,
         )
     )
 
@@ -124,7 +127,10 @@ def test_create_time_entry_rounds_hours_to_exact_seconds(
     monkeypatch.setattr(server, "ClioClient", lambda: client)
 
     server.create_time_entry(
-        matter_id=1, date="2026-07-21", hours=hours, rate=200.0, confirm=True
+        matter_id=1,
+        date="2026-07-21",
+        hours=hours,
+        rate=200.0,
     )
 
     assert client.requests == [
@@ -160,9 +166,7 @@ def test_create_time_entry_rejects_nonpositive_or_nonfinite_hours(
     )
 
     with pytest.raises(ValueError, match="hours must be finite and greater than 0"):
-        server.create_time_entry(
-            matter_id=1, date="2026-07-21", hours=hours, confirm=True
-        )
+        server.create_time_entry(matter_id=1, date="2026-07-21", hours=hours)
 
 
 def test_create_expense_entry_posts_per_unit_price_without_multiplying() -> None:
@@ -221,9 +225,7 @@ def test_create_note_tool_exposes_and_forwards_contact_id(monkeypatch) -> None:
     client = RecordingClient([{"data": {"id": 12}}])
     monkeypatch.setattr(server, "ClioClient", lambda: client)
 
-    server.create_note(
-        subject="Call", detail="Client follow-up", contact_id=2, confirm=True
-    )
+    server.create_note(subject="Call", detail="Client follow-up", contact_id=2)
 
     body = client.requests[0]["json_body"]["data"]
     assert body["type"] == "contact"

@@ -19,6 +19,14 @@ PROMPT_SAMPLES = {
     "billing_and_ar_review": {"start_date": "2026-11-01", "end_date": "2026-11-30"},
 }
 
+READ_SAMPLES = {
+    "who_am_i": {},
+    "list_matters": {"status": "open", "limit": 5},
+    "get_matter": {"matter_id": 42},
+    "list_tasks": {"status": "pending", "matter_id": 42, "limit": 5},
+    "list_timers": {},
+}
+
 WRITE_SAMPLES = {
     "create_matter": {
         "description": "Sample file",
@@ -76,20 +84,28 @@ def gold_adapter(tmp_path):
             if failure == "TIMEOUT":
                 raise requests.Timeout(marker)
             response = requests.Response()
-            response.status_code = statuses[failure]
-            response.headers["Retry-After"] = "0"
-            response._content = json.dumps({"error": marker}).encode()
+            if failure is None:
+                response.status_code = 200
+                body = {"data": [], "meta": {"paging": {"next": None}}}
+            else:
+                response.status_code = statuses[failure]
+                response.headers["Retry-After"] = "0"
+                body = {"error": marker}
+            response._content = json.dumps(body).encode()
             return response
 
         async def error_probe(code, value):
             nonlocal failure, marker
-            if failure is None:
-                assert calls == [], "Discovery or a preview contacted Clio"
+            assert not mutations, "Discovery or a sampled read wrote to Clio"
             failure, marker = code, value
             if code == "UNSUPPORTED":
+                # The retired name is absent from discovery. A stale client call
+                # must fail explicitly and never reach Clio.
+                before = len(calls)
                 result = await session.call_tool(
                     "create_bill", {"matter_id": 42, "subject": marker}
                 )
+                assert len(calls) == before, "A retired operation contacted Clio"
             else:
                 result = await session.call_tool("get_matter", {"matter_id": 42})
             assert result.is_error
@@ -106,7 +122,7 @@ def gold_adapter(tmp_path):
                     server=server.mcp,
                     client=session,
                     prompt_samples=PROMPT_SAMPLES,
-                    tool_samples=WRITE_SAMPLES,
+                    tool_samples=READ_SAMPLES,
                     mutations=mutations,
                     error_probe=error_probe,
                     metadata={

@@ -184,7 +184,6 @@ def test_http_tools_list_matches_the_stdio_registry() -> None:
         "list_timers",
         "start_timer",
         "stop_timer",
-        "create_bill",
     }
     assert [tool["inputSchema"] for tool in http_tools] == [
         tool.input_schema for tool in stdio_tools

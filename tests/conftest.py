@@ -9,6 +9,8 @@ import tempfile
 from pathlib import Path
 import atexit
 
+pytest_plugins = ("gold_adapter",)
+
 _import_home = tempfile.TemporaryDirectory(prefix="clio-test-home-")
 atexit.register(_import_home.cleanup)
 os.environ["HOME"] = _import_home.name

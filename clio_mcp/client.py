@@ -87,6 +87,9 @@ MAX_RETRY_AFTER_SECONDS = 30
 DEFAULT_REQUESTS_PER_MINUTE = 50
 REQUEST_RATE_WINDOW_SECONDS = 60.0
 MAX_LIST_PAGES = 5
+DEFAULT_LIST_LIMIT = 25
+DEFAULT_USER_LIMIT = 50
+MAX_LIST_LIMIT = 200
 LIST_TRUNCATION_NOTE = (
     "More records are available; narrow the request with filters, a shorter date "
     "range, or a more specific query."
@@ -177,7 +180,11 @@ class TokenRefreshError(RuntimeError):
 
 
 class ClioDegradedError(RuntimeError):
-    """Raised for a retryable upstream API condition without killing a grant."""
+    """A failed request with a safe category for the MCP boundary."""
+
+    def __init__(self, message: str, *, public_code: str = "UPSTREAM_ERROR"):
+        super().__init__(message)
+        self.public_code = public_code
 
 
 class ClioRateLimitedError(ClioDegradedError):
@@ -186,7 +193,7 @@ class ClioRateLimitedError(ClioDegradedError):
     code = "clio_rate_limited"
 
     def __init__(self, retry_after: float):
-        super().__init__(SLOW_OR_RATE_LIMITED_MESSAGE)
+        super().__init__(SLOW_OR_RATE_LIMITED_MESSAGE, public_code="RATE_LIMITED")
         self.retry_after = max(0.0, float(retry_after))
 
 
@@ -197,6 +204,7 @@ class ClioCallBudgetExceededError(ClioRateLimitedError):
 
     def __init__(self, retry_after: float = BUDGET_RETRY_AFTER_SECONDS):
         super().__init__(retry_after)
+        self.public_code = "TIMEOUT"
 
 
 class ClioConnectionMissingError(RuntimeError):
@@ -451,7 +459,8 @@ class ClioClient:
         if call_deadline_remaining() <= MIN_HTTP_BUDGET_SECONDS:
             return ClioCallBudgetExceededError()
         return ClioDegradedError(
-            "Clio request deadline exceeded; retry the operation later."
+            "Clio request deadline exceeded; retry the operation later.",
+            public_code="TIMEOUT",
         )
 
     def _request(self, method, path, params=None, json_body=None, retry=True):
@@ -476,7 +485,8 @@ class ClioClient:
             if not outbound_limiter.acquire(max_wait_seconds=remaining):
                 raise ClioDegradedError(
                     "Clio request rate limit wait exceeded the request deadline; "
-                    "retry the operation later."
+                    "retry the operation later.",
+                    public_code="RATE_LIMITED",
                 )
             remaining = deadline - time.monotonic()
             if remaining <= MIN_HTTP_BUDGET_SECONDS:
@@ -497,7 +507,8 @@ class ClioClient:
                 ):
                     raise ClioCallBudgetExceededError() from None
                 raise ClioDegradedError(
-                    "Clio did not respond in time; retry the operation later."
+                    "Clio did not respond in time; retry the operation later.",
+                    public_code="TIMEOUT",
                 ) from None
 
             except requests.RequestException:
@@ -523,10 +534,26 @@ class ClioClient:
                 )
                 raise ClioDegradedError(
                     "Clio still rejected this API request after token refresh; "
-                    "the connection was retained and the operation can be retried."
+                    "the connection was retained and the operation can be retried.",
+                    public_code="AUTH_FAILED",
                 )
 
             if resp.status_code != 429:
+                # GET timer uses 404 for a user with no running timer.
+                if resp.status_code >= 400 and not (
+                    method == "GET" and path == "timer" and resp.status_code == 404
+                ):
+                    code = {
+                        400: "VALIDATION_ERROR",
+                        403: "PERMISSION_DENIED",
+                        404: "NOT_FOUND",
+                        408: "TIMEOUT",
+                        422: "VALIDATION_ERROR",
+                        504: "TIMEOUT",
+                    }.get(resp.status_code, "UPSTREAM_ERROR")
+                    raise ClioDegradedError(
+                        "Clio rejected the request.", public_code=code
+                    )
                 return resp
 
             retry_after = resp.headers.get("Retry-After")
@@ -537,14 +564,16 @@ class ClioClient:
             if rate_limit_retries >= MAX_RATE_LIMIT_RETRIES:
                 raise ClioDegradedError(
                     "Clio rate limiting persisted after bounded retries; "
-                    "retry the operation later."
+                    "retry the operation later.",
+                    public_code="RATE_LIMITED",
                 )
             wait_seconds = max(0.0, min(requested_wait, MAX_RETRY_AFTER_SECONDS))
             remaining = deadline - time.monotonic()
             if wait_seconds >= remaining:
                 raise ClioDegradedError(
                     "Clio rate limiting exceeded the request deadline; "
-                    "retry the operation later."
+                    "retry the operation later.",
+                    public_code="RATE_LIMITED",
                 )
             rate_limit_retries += 1
             logger.warning(
@@ -633,7 +662,9 @@ class ClioClient:
 
     # ── Matters ───────────────────────────────────────────────────────────────
 
-    def list_matters(self, status="open", order="id(asc)", limit=25, **kwargs):
+    def list_matters(
+        self, status="open", order="id(asc)", limit=DEFAULT_LIST_LIMIT, **kwargs
+    ):
         return self._get_list(
             "matters",
             fields=_fields("list_matters"),
@@ -699,7 +730,9 @@ class ClioClient:
 
     # ── Contacts ──────────────────────────────────────────────────────────────
 
-    def list_contacts(self, query=None, contact_type=None, order="id(asc)", limit=25):
+    def list_contacts(
+        self, query=None, contact_type=None, order="id(asc)", limit=DEFAULT_LIST_LIMIT
+    ):
         params = {"limit": limit, "order": order}
         if query:
             params["query"] = query
@@ -747,7 +780,7 @@ class ClioClient:
         matter_id=None,
         assignee_id=None,
         order="id(asc)",
-        limit=25,
+        limit=DEFAULT_LIST_LIMIT,
     ):
         params = {"limit": limit, "order": order, "status": status}
         if matter_id:
@@ -819,7 +852,9 @@ class ClioClient:
             return s + ("T23:59:59Z" if end_of_day else "T00:00:00Z")
         return s
 
-    def list_calendar_entries(self, start_date=None, end_date=None, limit=25):
+    def list_calendar_entries(
+        self, start_date=None, end_date=None, limit=DEFAULT_LIST_LIMIT
+    ):
         params: dict[str, Any] = {"limit": limit}
         if start_date:
             params["from"] = self._to_datetime(start_date)
@@ -885,7 +920,7 @@ class ClioClient:
         created_since=None,
         updated_since=None,
         order="id(asc)",
-        limit=25,
+        limit=DEFAULT_LIST_LIMIT,
     ):
         params: dict[str, Any] = {"limit": limit}
         if matter_id:
@@ -1123,12 +1158,12 @@ class ClioClient:
 
     # ── Utility ───────────────────────────────────────────────────────────────
 
-    def list_practice_areas(self, limit=200):
+    def list_practice_areas(self, limit=MAX_LIST_LIMIT):
         return self._get_list(
             "practice_areas", fields=_fields("list_practice_areas"), limit=limit
         )
 
-    def list_users(self, limit=50):
+    def list_users(self, limit=DEFAULT_USER_LIMIT):
         return self._get_list("users", fields=_fields("list_users"), limit=limit)
 
     def list_communications(
@@ -1196,7 +1231,9 @@ class ClioClient:
             return {"error": "Failed to create time entry for timer"}
         activity_id = (activity.get("data") or activity).get("id")
         if not activity_id:
-            return {"error": f"Could not get activity id: {activity}"}
+            return {
+                "error": "Clio did not return an activity ID. Check time entries before retrying."
+            }
         return self.post(
             "timer", {"activity": {"id": activity_id}}, fields=_fields("start_timer")
         ).json()
@@ -1211,8 +1248,9 @@ class ClioClient:
 
     # ── Bills (create) ────────────────────────────────────────────────────────
 
-    def create_bill(self, matter_id, subject=None, issued_at=None, due_at=None):
-        return {
-            "status": "not_supported",
-            "message": "Clio API v4 does not support bill creation. Generate bills through the Clio web UI: Billing > Generate Bills for Matter.",
-        }
+    @staticmethod
+    def create_bill(matter_id, subject=None, issued_at=None, due_at=None):
+        """Retired helper. No workflow calls it and no tool registers it."""
+        raise ClioDegradedError(
+            "Clio API v4 does not support bill creation.", public_code="UNSUPPORTED"
+        )

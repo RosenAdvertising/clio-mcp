@@ -232,34 +232,6 @@ async def _run_write_tests(session):
             {"tool": "create_expense_entry", "passed": False, "reason": str(e)}
         )
 
-    # create_bill: Clio API v4 does not support bill creation
-    try:
-        result = await session.call_tool(
-            "create_bill",
-            {
-                "matter_id": matter_id,
-                "subject": f"{PREFIX} Invoice",
-                "issued_at": TODAY,
-                "due_at": TODAY,
-            },
-        )
-        body = parse_json_response(result)
-        if isinstance(body, dict) and body.get("status") == "not_supported":
-            results.append(
-                {
-                    "tool": "create_bill",
-                    "passed": True,
-                    "reason": "not_supported (Clio API limitation)",
-                }
-            )
-        else:
-            assert_no_error(body)
-            if not extract_data_id(body):
-                raise ValueError(f"no id returned: {json.dumps(body)[:600]}")
-            results.append({"tool": "create_bill", "passed": True, "reason": "ok"})
-    except Exception as e:
-        results.append({"tool": "create_bill", "passed": False, "reason": str(e)})
-
     # start_timer
     try:
         result = await session.call_tool("start_timer", {"matter_id": matter_id})

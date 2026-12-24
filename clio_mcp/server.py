@@ -14,7 +14,7 @@ from mcp.server.mcpserver import Context
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.server.transport_security import TransportSecuritySettings
 from mcp.types import CallToolResult, TextContent, ToolAnnotations
-from pydantic import Field
+from pydantic import Field, ValidationError
 
 from clio_mcp import __version__, credentials, files
 from clio_mcp.client import (
@@ -236,6 +236,21 @@ class CredentialAwareMCPServer(MCPServer):
             # A retired name is absent from discovery. A stale client still gets
             # an explicit error and the alternative, without any Clio request.
             return _request_error("UNSUPPORTED")
+        # Report a wrong name or bad arguments before checking credentials, so a
+        # missing login never hides the caller's own mistake.
+        tool = self._tool_manager.get_tool(name)
+        if tool is None:
+            return _tool_error(
+                {
+                    "code": "UNSUPPORTED",
+                    "message": "UNSUPPORTED: Tool is not registered on this server. "
+                    "Read clio://capabilities for the registered tools.",
+                }
+            )
+        try:
+            tool.fn_metadata.validate_arguments(arguments)
+        except ValidationError:
+            return _request_error("VALIDATION_ERROR")
         try:
             sub = credentials.LOCAL_SUBJECT
             if credentials.credential_is_dead(sub):

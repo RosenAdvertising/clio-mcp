@@ -6,6 +6,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+import pytest
 from mcp import Client
 from mcp.types import LATEST_PROTOCOL_VERSION
 from mcp_types.version import MODERN_PROTOCOL_VERSIONS
@@ -76,3 +77,37 @@ def test_missing_credentials_returns_actionable_structured_error(monkeypatch):
         "error": "No Clio credentials are configured. Run clio-mcp-setup.",
     }
     assert json.loads(result.content[0].text) == result.structured_content
+
+
+@pytest.mark.parametrize("dead", [False, True], ids=["missing", "rejected"])
+@pytest.mark.parametrize(
+    ("name", "arguments", "code"),
+    [
+        ("no_such_tool", {}, "UNSUPPORTED"),
+        ("get_matter", {}, "VALIDATION_ERROR"),
+        ("get_matter", {"matter_id": ["marker"]}, "VALIDATION_ERROR"),
+        ("get_matter", {"matter_id": "marker"}, "VALIDATION_ERROR"),
+        ("list_matters", {"limit": 0}, "VALIDATION_ERROR"),
+    ],
+)
+def test_input_errors_are_not_hidden_by_missing_credentials(
+    name, arguments, code, dead, monkeypatch
+):
+    monkeypatch.setattr(server.credentials, "credential_is_dead", lambda _: dead)
+    monkeypatch.setattr(server.credentials, "get_token_cache", lambda _: None)
+    result = asyncio.run(server.mcp.call_tool(name, arguments))
+    assert result.is_error
+    assert result.structured_content["code"] == code
+    assert result.content[0].text.startswith(f"{code}: ")
+    assert "marker" not in result.model_dump_json()
+    assert "no_such_tool" not in result.model_dump_json()
+
+
+def test_unknown_tool_with_credentials_is_unsupported(monkeypatch):
+    monkeypatch.setattr(server.credentials, "credential_is_dead", lambda _: False)
+    monkeypatch.setattr(
+        server.credentials, "get_token_cache", lambda _: {"access_token": "sample"}
+    )
+    result = asyncio.run(server.mcp.call_tool("no_such_tool", {}))
+    assert result.is_error
+    assert result.structured_content["code"] == "UNSUPPORTED"

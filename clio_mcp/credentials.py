@@ -153,6 +153,8 @@ def _read_private_file(path: Path, *, missing_ok: bool) -> bytes | None: ...
 
 def _read_private_file(path: Path, *, missing_ok: bool = False) -> bytes | None:
     """Verify every read, repairing legacy modes under the store lock."""
+    if missing_ok and _directory_absent(path.parent):
+        return None
     with _store_transaction():
         directory_fd = _private_directory(path.parent)
         fd = None
@@ -269,21 +271,6 @@ def set_secret(key: str, value: str) -> str:
         return "file"
 
 
-def load_into_environ(keys: list[str]) -> None:
-    """Populate ``os.environ`` (via setdefault) for the given keys.
-
-    Drop-in replacement for the old ``_load_env()`` so existing module-level
-    ``os.environ.get(...)`` reads keep working, but values now resolve through
-    keyring first. Only sets a key if not already present in the environment.
-    """
-    for key in keys:
-        if os.environ.get(key):
-            continue
-        val = get_secret(key)
-        if val:
-            os.environ[key] = val
-
-
 def storage_backend() -> str:
     """Human-readable name of the active backend, for setup/verify output."""
     if _keyring_enabled():
@@ -327,8 +314,28 @@ def _verify_private(fd):
             )
 
 
+def _directory_absent(path: Path) -> bool:
+    """True only when nothing is there; an unreadable path still raises."""
+    try:
+        path.lstat()
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    return False
+
+
+def unusable_store_message(exc: OSError) -> str:
+    """Name the folder and the remedy, which the bare OS error leaves out."""
+    return (
+        f"Cannot use the credential folder {CONFIG_DIR} ({exc.strerror}). Check that "
+        "you own it and can write to it, or set CLIO_MCP_HOME to a writable folder."
+    )
+
+
 def _private_directory(path: Path) -> int | None:
-    path.mkdir(mode=stat.S_IRWXU, parents=True, exist_ok=True)
+    try:
+        path.mkdir(mode=stat.S_IRWXU, parents=True, exist_ok=True)
+    except OSError as exc:
+        raise CredentialStoreConfigError(unusable_store_message(exc)) from exc
     _check_identity(path.lstat(), directory=True)
     if not _posix_files():
         return None
@@ -499,6 +506,21 @@ def _process_lock(name: str) -> Iterator[None]:
 def _store_transaction() -> Iterator[None]:
     with _credential_store_lock, _process_lock("store.lock"):
         yield
+
+
+@contextmanager
+def _store_reader() -> Iterator[None]:
+    """Lock an existing store; an absent one holds nothing to lock or read.
+
+    Reads never create the directory, so a read-only home means "no stored
+    credentials". Writers use ``_store_transaction`` and fail if it is unusable.
+    """
+    with _credential_store_lock:
+        if _directory_absent(CONFIG_DIR):
+            yield
+        else:
+            with _process_lock("store.lock"):
+                yield
 
 
 # ---------------------------------------------------------------------------
@@ -709,7 +731,11 @@ def _get_token_envelope_unlocked() -> dict[str, Any]:
             raise
         except Exception:
             pass
-    return _read_file_token_envelope() or _empty_token_envelope()
+    if _directory_absent(CONFIG_DIR):
+        return _empty_token_envelope()
+    # A reader that found no store holds no lock, and this read may migrate.
+    with _store_transaction():
+        return _read_file_token_envelope() or _empty_token_envelope()
 
 
 def _write_token_envelope_unlocked(envelope: dict[str, Any]) -> str:
@@ -773,12 +799,12 @@ def credential_transaction(sub: str) -> Iterator[None]:
 
 
 def credential_subjects() -> list[str]:
-    with _store_transaction():
+    with _store_reader():
         return sorted(_get_token_envelope_unlocked()["users"])
 
 
 def credential_email(sub: str) -> str | None:
-    with _store_transaction():
+    with _store_reader():
         record = _get_token_envelope_unlocked()["users"].get(_validate_subject(sub))
         return str(record["email"]) if record else None
 
@@ -795,7 +821,7 @@ def _pending_marker_blocks_generation(
 
 
 def credential_snapshot(sub: str) -> tuple[dict[str, Any], int]:
-    with _store_transaction():
+    with _store_reader():
         record = _get_token_envelope_unlocked()["users"].get(_validate_subject(sub))
         if record is None:
             return {}, 0
@@ -808,7 +834,7 @@ def credential_snapshot(sub: str) -> tuple[dict[str, Any], int]:
 
 def credential_generation(sub: str) -> int:
     """Return the persisted generation even when a pending grant is fail-closed."""
-    with _store_transaction():
+    with _store_reader():
         record = _get_token_envelope_unlocked()["users"].get(_validate_subject(sub))
         return int(record["generation"]) if record else 0
 
@@ -948,7 +974,7 @@ def delete_token_cache(sub: str) -> None:
 
 
 def credential_is_dead(sub: str) -> bool:
-    with _store_transaction():
+    with _store_reader():
         state = _read_credential_state()
         tokens = _get_token_envelope_unlocked()["users"].get(_validate_subject(sub))
         state_record = state["users"].get(sub)

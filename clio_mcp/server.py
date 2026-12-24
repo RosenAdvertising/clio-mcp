@@ -276,6 +276,14 @@ class CredentialAwareMCPServer(MCPServer):
                     "error": "Clio credentials changed during the request; retry the operation.",
                 }
             )
+        except OSError as exc:
+            # Only the credential checks above raise this; the SDK wraps handlers.
+            return _tool_error(
+                {
+                    "code": "clio_credential_store_unavailable",
+                    "error": credentials.unusable_store_message(exc),
+                }
+            )
         except ToolError as exc:
             # The SDK wraps both validation failures and handler exceptions.
             # Never return the rejected inputs, raw response or exception text.
@@ -289,6 +297,7 @@ class CredentialAwareMCPServer(MCPServer):
                     TokenRefreshError,
                     CredentialChangedError,
                     ClioConnectionMissingError,
+                    credentials.CredentialStoreConfigError,
                 ),
             ):
                 return _request_error("AUTH_FAILED")

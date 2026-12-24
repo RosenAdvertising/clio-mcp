@@ -22,8 +22,6 @@ BASE_URL = "https://app.clio.com/api/v4"
 TOKEN_URL = "https://app.clio.com/oauth/token"
 CONFIG_DIR = Path.home() / ".clio-mcp"
 
-credentials.load_into_environ(["CLIO_CLIENT_ID", "CLIO_CLIENT_SECRET"])
-
 # Optional callers can bound a sequence of Clio requests with one monotonic
 # deadline. The synchronous request path clamps its own deadlines to it.
 _CALL_DEADLINE: contextvars.ContextVar[float | None] = contextvars.ContextVar(
@@ -76,8 +74,6 @@ def timeout_was_budget_bound(timeout: tuple[float, float], remaining: float) -> 
     return remaining != math.inf and sum(timeout) >= remaining - 1e-6
 
 
-CLIENT_ID = os.environ.get("CLIO_CLIENT_ID", "")
-CLIENT_SECRET = os.environ.get("CLIO_CLIENT_SECRET", "")
 ACCESS_TOKEN_LIFETIME = timedelta(days=30)
 HTTP_CONNECT_TIMEOUT_SECONDS = 10
 HTTP_READ_TIMEOUT_SECONDS = 30

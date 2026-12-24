@@ -166,7 +166,16 @@ def main():
     parser.add_argument("--client-id", default=None)
     args = parser.parse_args()
     print("=== clio-mcp OAuth Setup ===\n")
-    default_id = credentials.get_secret("CLIO_CLIENT_ID")
+    try:
+        # Prove the store is writable before asking for a secret or a browser login.
+        with credentials._store_transaction():
+            default_id = credentials.get_secret("CLIO_CLIENT_ID")
+    except (credentials.CredentialStoreConfigError, OSError) as exc:
+        reason = (
+            credentials.unusable_store_message(exc) if isinstance(exc, OSError) else exc
+        )
+        print(f"Setup failed: {reason}")
+        sys.exit(1)
     prompt = f"Clio Client ID [{default_id}]: " if default_id else "Clio Client ID: "
     client_id = args.client_id or input(prompt).strip() or default_id
     # Re-setup always requests a secret; a new ID must never use the old one.

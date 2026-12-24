@@ -10,9 +10,10 @@ Use a clean, disposable checkout and a fresh shell without credentials or `.env`
    - Test: `uv run --no-sync pytest -q --ignore-glob='tests/*smoke_test.py'`. Keep only uppercase proxy variables so tests can override them.
 2. Run it and try to break it like a human would:
    - Start `.venv/bin/clio-mcp` over stdio. Send newline-delimited JSON-RPC `initialize`, `notifications/initialized`, `tools/list`, `prompts/list` and `resources/list`. Keep stdin open for replies. Require a nonempty tool list.
-   - On a free port run `CLIO_MCP_TRANSPORT=streamable-http PORT=8799 .venv/bin/clio-mcp`. After startup, `curl --noproxy '*' -sS -o /dev/null -w '%{http_code}\n' -H 'Host: evil.example' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8799/mcp` must return 421.
+   - In the background run `CLIO_MCP_TRANSPORT=streamable-http PORT=8792 .venv/bin/clio-mcp`. After startup, `curl --noproxy '*' -sS -o /dev/null -w '%{http_code}\n' -H 'Host: evil.example' -H 'Content-Type: application/json' -d '{}' http://127.0.0.1:8792/mcp` must return 421. Stop it with `kill`; exit 143 is expected.
    - Try `get_matter` without credentials, then restart with a fake token: `mkdir -p -m 700 "$HOME/.clio-mcp" && (umask 077; echo '{"access_token":"fake","expires_at":4102444800}' > "$HOME/.clio-mcp/tokens.json")`
-   - Try an unknown tool, then `get_matter` and changed tools with missing, extra or wrong-type arguments, 100,000 characters, `../../x`, duplicate requests and a read-only test home. Stub all writes.
+   - Try an unknown tool, then `get_matter` and changed tools with missing, extra or wrong-type arguments, 100,000 characters, `../../x` and duplicate requests. Stub all writes.
+   - Restart with an empty `chmod 555` home. It must start, list tools and report missing credentials without a traceback.
    - Flag errors that hide the fault, leak input, secrets or tracebacks, or let invalid data reach the dead proxy. Stop only your processes and discard your temporary copy.
 3. Say what you ran and what it showed: the exact commands, redacted output, failures and what you did not check.
 

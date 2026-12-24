@@ -235,6 +235,7 @@ Point the MCP client at `http://127.0.0.1:8080/mcp`.
 
 ## Error handling
 
+- An unregistered tool name (`UNSUPPORTED`) or arguments that do not match the tool's input schema (`VALIDATION_ERROR`) are reported first, with or without stored credentials.
 - Credential problems are detected before any Clio call. If setup has not been run, the tool returns a JSON error with `"code": "clio_connection_missing"` and the message `No Clio credentials are configured. Run clio-mcp-setup.` Once Clio has permanently rejected the stored authorization, later calls return `"code": "clio_reauthorization_required"` with a message to run `clio-mcp-setup` again. The server itself starts without credentials.
 - Record request failures return an MCP error with a code and next step. For `AUTH_FAILED` or `PERMISSION_DENIED`, verify the authorized account and permissions. For `NOT_FOUND` or `VALIDATION_ERROR`, check the ID and input fields. Raw Clio error bodies are withheld.
 - The document tools (`upload_document` and `download_document`) catch their own failures and return `{"error": "<message>"}` with a fixed message: path rejections, transfer failures and Clio document errors never include URLs, query strings or response bodies. These are ordinary results, not flagged `isError`.

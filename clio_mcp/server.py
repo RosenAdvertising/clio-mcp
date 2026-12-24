@@ -276,12 +276,14 @@ class CredentialAwareMCPServer(MCPServer):
                     "error": "Clio credentials changed during the request; retry the operation.",
                 }
             )
-        except OSError as exc:
-            # Only the credential checks above raise this; the SDK wraps handlers.
+        except (credentials.CredentialStoreConfigError, OSError) as exc:
+            # Only the credential checks above raise these; the SDK wraps handlers.
             return _tool_error(
                 {
                     "code": "clio_credential_store_unavailable",
-                    "error": credentials.unusable_store_message(exc),
+                    "error": credentials.unusable_store_message(exc)
+                    if isinstance(exc, OSError)
+                    else str(exc),
                 }
             )
         except ToolError as exc:

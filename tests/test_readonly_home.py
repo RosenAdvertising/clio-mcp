@@ -108,6 +108,9 @@ def test_server_starts_and_answers_without_a_usable_store(tmp_path, store):
         )
     finally:
         home.chmod(0o755)
+    assert "Traceback" not in stderr
+    assert "unexpected exception" not in stderr
+    assert stderr == ""
     assert init["serverInfo"]["name"] == "clio-mcp"
     assert len(tools["tools"]) == 29
     assert unknown["structuredContent"]["code"] == "UNSUPPORTED"
@@ -115,9 +118,11 @@ def test_server_starts_and_answers_without_a_usable_store(tmp_path, store):
     assert valid["isError"]
     if store == "absent":
         assert valid["structuredContent"]["code"] == "clio_connection_missing"
-        assert stderr == ""
     else:
-        assert "CLIO_MCP_HOME" in valid["content"][0]["text"]
+        error = valid["structuredContent"]
+        assert error["code"] == "clio_credential_store_unavailable"
+        assert str(home / ".clio-mcp") in error["error"]
+        assert "CLIO_MCP_HOME" in error["error"]
 
 
 @needs_enforced_modes
